@@ -88,7 +88,7 @@ class LdContextManager:
             for field in type(obj).schema().declared_fields.keys():
                 field_value = getattr(obj, field)
                 if field in to_add.keys():
-                    if field_value is not missing or obj.signable and field == 'signature':
+                    if field_value is not missing or obj.must_be_signed and field == 'signature':
                         self._add_extensions(to_add[field], final, extensions)
                 if not isinstance(field_value, list):
                     field_value = [field_value]
