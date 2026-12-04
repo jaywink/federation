@@ -328,7 +328,6 @@ class Object(BaseEntity, metaclass=JsonLDAnnotation):
                 profile = self # This is to prevent an infinite loop
             else:
                 profile = await get_profile_or_entity(fid=mention.href, remote_url=mention.href)
-                print('>>>> profile', profile, mention.href)
                 if profile and not (profile.url and profile.finger):
                     # This should be removed when we are confident that the remote_url and
                     # finger properties have been populated for most profiles on the client app side.
@@ -337,7 +336,6 @@ class Object(BaseEntity, metaclass=JsonLDAnnotation):
                 hrefs.extend([profile.id, profile.url])
             else:
                 continue
-            print('>>>> hrefs', hrefs)
             for href in hrefs:
                 links = self._soup.find_all(href=href)
                 for link in links:
@@ -392,7 +390,6 @@ class Object(BaseEntity, metaclass=JsonLDAnnotation):
         # Objects extracted from collections don't have a source object.
         # To avoid infinite recursion, only verify a profile signature
         # if it was sent, not retrieved.
-        print('>>>> signatures', self._sender, self.id, getattr(self.activity, 'id', None))
         if not self._source_object or not self._sender:
             return
         activity_actor = self.activity.actor_id if isinstance(self.activity, Activity) else None
