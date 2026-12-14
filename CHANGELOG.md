@@ -1,10 +1,10 @@
 # Changelog
 
-## [unreleased]
+## [0.29.0] - 2026-12-14
 
-### Added
-
-* Ensure inbound activitypub payloads are LD signed by their activity actor.
+This release contains security fixes. We recommend any consumers of this library
+to update immediately. A big thanks to ozgun kultekin, wakefield (wakefield.co),
+for reporting the issues to us responsibly.
 
 ### Changed
 
@@ -23,6 +23,8 @@
 
 * Properly set timeouts for all outbound requests, to avoid servers that never reply hanging
   an asyncio thread forever.
+
+* Ensure inbound activitypub payloads are LD signed by their activity actor.
 
 * Because of the new LD signature requirements outlined above, do not validate LD signatures on
   static activitypub payload fixtures used in `federation.tests.entities.test_mappers`.
