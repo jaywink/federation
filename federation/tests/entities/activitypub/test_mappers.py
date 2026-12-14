@@ -21,6 +21,11 @@ from federation.tests.fixtures.payloads import (
     ACTIVITYPUB_REMOTE_PROFILE, ACTIVITYPUB_COLLECTION)
 from federation.types import UserType, ReceiverVariant
 
+@pytest.fixture(autouse=True)
+def mock_signatures():
+    """No need to validate signatures here"""
+    with patch("federation.entities.activitypub.models.Object._validate_signatures", return_value=None):
+        yield
 
 class TestActivitypubEntityMappersReceive:
     @patch.object(models.Follow, "post_receive", new_callable=AsyncMock)

@@ -2,6 +2,20 @@
 
 ## [unreleased]
 
+### Added
+
+* Ensure inbound activitypub payloads are LD signed by their activity actor.
+
+### Changed
+
+* Always require a LD signature for any relayed inbound activity payloads.
+
+* In additon to the Note, Video, Delete and Tombstone activitypub activities/objects, require
+  LD signature on the Accept, Follow, Undo and Update activities, both inbound and outbound.
+
+* Rename the `activitypub.models.Object.signable` property (a rarely used french word meaning
+  "can be signed") to `must_be_signed`.
+
 ### Fixed
 
 * Always create a new Redis cache connection instead of re-using the old one. Fixes potential
@@ -10,6 +24,9 @@
 * Properly set timeouts for all outbound requests, to avoid servers that never reply hanging
   an asyncio thread forever.
 
+* Because of the new LD signature requirements outlined above, do not validate LD signatures on
+  static activitypub payload fixtures used in `federation.tests.entities.test_mappers`.
+   
 ## [0.28.0] - 2026-10-18
 
 **Breaking change**: remote fetchers as well as inbound and outbound requests functions must be called
