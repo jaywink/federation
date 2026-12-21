@@ -273,7 +273,7 @@ class Object(BaseEntity, metaclass=JsonLDAnnotation):
     cc = fields.List(as2.cc, cls_or_instance=IRI(as2.cc), default=[])
     media_type = fields.String(as2.mediaType)
     source = CompactedDict(as2.source)
-    must_be_signed = False
+    must_be_signed = True
     activity = None
     url = MixedField(as2.url, nested='LinkSchema', many=True)
 
@@ -396,18 +396,20 @@ class Object(BaseEntity, metaclass=JsonLDAnnotation):
         if not activity_actor:
             activity_actor = self.id if isinstance(self, Person) else self.actor_id
             
-        # Always verify inbound LD signature, for monitoring purposes
-        actor = await verify_ld_signature(self._source_object)
-        if not self._sender:
-            return
-        if self.must_be_signed and not actor:
-            raise InvalidSignature("an LD signature is required but is missing or invalid")
-        if actor and actor != activity_actor:
-            raise InvalidSignature("signer doesn't match actor!")
-        if self.must_be_signed and self._sender != activity_actor:
-            # Relayed payload
-            if not actor:
-                raise InvalidSignature('no or invalid signature for %s, a relayed payload', self.id)
+        # Always verify inbound LD signature
+        try:
+            signer = await verify_ld_signature(self._source_object)
+        except ValueError as exc:
+            raise InvalidSignature(exc)
+        if signer:
+            if signer != activity_actor:
+                raise InvalidSignature("signer %s doesn't match actor %s!", signer, activity_actor)
+        else:
+            if self._sender == activity_actor:
+                return
+            else:
+                # Relayed payload
+                raise InvalidSignature('missing LD signature for %s, a relayed payload', self.id)
 
     def to_string(self):
         # noinspection PyUnresolvedReferences
@@ -873,7 +875,6 @@ class Note(Object, RawContentMixin):
     _cached_raw_content = ''
     _cached_children = []
     _soup = None
-    must_be_signed = True
 
     def __init__(self, *args, **kwargs):
         self.tag_objects = [] # mutable objects...
@@ -1139,7 +1140,6 @@ class Page(Note):
 class Video(Document, base.Video):
     id = fields.Id()
     actor_id = MixedField(as2.attributedTo, nested=['PersonSchema', 'GroupSchema'], many=True)
-    must_be_signed = True
     views = fields.Integer(pt.views)
     inlineMedia = fields.Boolean(pyfed.inlineMedia, default=False,
                             metadata={'ctx':[{'pyfed':str(pyfed),'inlineMedia':'pyfed:inlineMedia'}]})
@@ -1351,7 +1351,6 @@ class Retraction(Announce, base.Retraction):
 
 class Tombstone(Object, base.Retraction):
     target_id = fields.Id()
-    must_be_signed = True
 
     def to_as2(self):
         if not isinstance(self.activity, type): return None
@@ -1421,7 +1420,6 @@ class Accept(Create, base.Accept):
 
 
 class Delete(Create, base.Retraction):
-    must_be_signed = True
 
     def to_base(self):
         self.entity_type = 'Unsupported'
@@ -1435,7 +1433,6 @@ class Delete(Create, base.Retraction):
 
 
 class Update(Create):
-    must_be_signed = True
     
     class Meta:
         rdf_type = as2.Update
@@ -1561,16 +1558,10 @@ async def element_to_objects(element: Union[Dict, Object], sender: str = "") -> 
     # json-ld handling with calamus
     # Skips unimplemented payloads
     entity = model_to_objects(element) if not isinstance(element, Object) else element
-    if entity and hasattr(entity, 'to_base'):
-        entity = entity.to_base()
     if entity:
+        if hasattr(entity, 'to_base'):
+            entity = entity.to_base()
         entity._sender = sender
-        # All relayed payloads must be LD signed
-        if sender and any([
-            entity.activity and entity.activity.actor_id != sender,
-            isinstance(entity, Person) and entity.id != sender
-        ]):
-            entity.must_be_signed = True
     if isinstance(entity, (
         base.Post, base.Comment, base.Profile, base.Share, base.Follow,
         base.Retraction, base.Accept,)
@@ -1582,7 +1573,7 @@ async def element_to_objects(element: Union[Dict, Object], sender: str = "") -> 
             return []
         except InvalidSignature as exc:
             if isinstance(entity, base.Retraction):
-                logger.warning('Relayed retraction on %s, ignoring', entity.target_id)
+                logger.warning('%s for a retraction, ignoring', exc)
                 return []
             logger.info('%s, fetching from remote', exc)
             entity = await retrieve_and_parse_document(entity.id)
