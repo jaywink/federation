@@ -8,7 +8,7 @@ from funcy import omit
 from pyld import jsonld
 
 from Crypto.Hash import SHA256
-from Crypto.PublicKey.RSA import import_key
+from Crypto.PublicKey.RSA import import_key, RsaKey
 from Crypto.Signature import pkcs1_15
 
 from federation.entities.utils import get_profile
@@ -20,18 +20,19 @@ logger = logging.getLogger("federation")
 
 def create_ld_signature(obj, author):
     # Use models.Signature? Maybe overkill...
+    now = datetime.datetime.now(tz=datetime.UTC)
     sig = {
-        'created': datetime.datetime.now(tz=datetime.timezone.utc).isoformat(timespec='seconds'),
+        'created': now.isoformat(timespec='seconds'),
+        'expires': (now + datetime.timedelta(days=2)).isoformat(timespec='seconds'),
         'creator': f'{author.id}#main-key',
         '@context': 'https://w3id.org/security/v1'
     }
 
     try:
-        private_key = import_key(author.private_key)
+        signer = pkcs1_15.new(author.private_key if isinstance(author.private_key, RsaKey) else import_key(author.private_key))
     except (ValueError, TypeError) as exc:
         logger.warning('ld_signature - %s', exc)
         return None
-    signer = pkcs1_15.new(private_key)
 
     sig_digest = hash(sig)
     obj_digest = hash(obj)
@@ -53,18 +54,22 @@ async def verify_ld_signature(payload):
         logger.warning('ld_signature - No signature in %s', payload.get("id", "the payload"))
         return None
 
+    # check if expired, with a default expiry set to 2 days
+    expires = signature.get('expires')
+    if expires:
+        expires = datetime.datetime.fromisoformat(expires)
+    else:
+        expires = datetime.datetime.fromisoformat(signature.get('created')) + datetime.timedelta(days=2)
+    if expires < datetime.datetime.now(tz=datetime.UTC):
+        raise ValueError('ld_signature - Signature is expired')
+
     # retrieve the author's public key
     profile = await get_profile(key_id=signature.get('creator'))
     if not profile:
         profile = await retrieve_and_parse_document(signature.get('creator'))
     if not profile:
-        logger.warning('ld_signature - Failed to retrieve profile for %s', signature.get("creator"))
-        return None
-    try:
-        pkey = import_key(profile.public_key)
-    except ValueError as exc:
-        logger.warning('ld_signature - %s', exc)
-        return None
+        raise ValueError('ld_signature - Failed to retrieve profile for %s', signature.get("creator"))
+    pkey = import_key(profile.public_key)
     verifier = pkcs1_15.new(pkey)
 
     # Compute digests and verify signature
@@ -75,14 +80,10 @@ async def verify_ld_signature(payload):
     obj_digest = hash(obj)
     digest = (sig_digest + obj_digest).encode('utf-8')
 
-    try:
-        sig_value = b64decode(signature.get('signatureValue'))
-        verifier.verify(SHA256.new(digest), sig_value)
-        logger.debug('ld_signature - %s has a valid signature', payload.get("id"))
-        return profile.id
-    except ValueError:
-        logger.warning('ld_signature - Invalid signature for %s', payload.get("id"))
-        return None
+    sig_value = b64decode(signature.get('signatureValue'))
+    verifier.verify(SHA256.new(digest), sig_value)
+    logger.debug('ld_signature - %s has a valid signature', payload.get("id"))
+    return profile.id
 
 
 def hash(obj):
