@@ -11,7 +11,7 @@ from federation.utils.network import fetch_document
 HIGHEST_SUPPORTED_NODEINFO_VERSION = 2.1
 
 
-async def fetch_mastodon_document(host):
+async def fetch_mastodon_document(host) -> Optional[Dict]:
     doc, status_code, error = await fetch_document(host=host, path='/api/v1/instance')
     if not doc:
         return
@@ -19,7 +19,7 @@ async def fetch_mastodon_document(host):
         doc = json.loads(doc)
     except json.JSONDecodeError:
         return
-    return parse_mastodon_document(doc, host)
+    return await parse_mastodon_document(doc, host)
 
 
 async def fetch_matrix_document(host: str) -> Optional[Dict]:
@@ -30,10 +30,10 @@ async def fetch_matrix_document(host: str) -> Optional[Dict]:
         doc = json.loads(doc)
     except json.JSONDecodeError:
         return
-    return parse_matrix_document(doc, host)
+    return await parse_matrix_document(doc, host)
 
 
-def fetch_misskey_document(host: str, mastodon_document: Dict=None) -> Optional[Dict]:
+async def fetch_misskey_document(host: str, mastodon_document: Dict=None) -> Optional[Dict]:
     try:
         response = requests.post(f'https://{host}/api/meta')  # ¯\_(ツ)_/¯
     except Exception:
@@ -43,7 +43,7 @@ def fetch_misskey_document(host: str, mastodon_document: Dict=None) -> Optional[
     except json.JSONDecodeError:
         return
     if response.status_code == 200:
-        return parse_misskey_document(doc, host, mastodon_document=mastodon_document)
+        return await parse_misskey_document(doc, host, mastodon_document=mastodon_document)
 
 
 async def fetch_nodeinfo_document(host):
