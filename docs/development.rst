@@ -12,7 +12,7 @@ only be found in the old [GitLab issue tracker](https://gitlab.com/jaywink/feder
 Environment setup
 -----------------
 
-Once you have your (Python 3.7+) virtualenv set up, install the development requirements::
+Once you have your (Python 3.12-3.13) virtualenv set up, install the development requirements::
 
    pip install -r dev-requirements.txt
 

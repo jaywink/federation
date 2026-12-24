@@ -1,6 +1,18 @@
 # Changelog
 
+## [unreleased]
+
+### Breaking changes
+
+* Python 3.12 is now the minimum version. Add support for Python 3.13.
+
+### Changed
+
+* CI: Run tests on both Python 3.12 and 3.13.
+
 ## [0.29.0] - 2026-12-14
+
+### Security
 
 This release contains security fixes. We recommend any consumers of this library
 to update immediately. A big thanks to ozgun kultekin, wakefield (wakefield.co),
