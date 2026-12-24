@@ -68,7 +68,7 @@ async def verify_ld_signature(payload):
     if not profile:
         profile = await retrieve_and_parse_document(signature.get('creator'))
     if not profile:
-        raise ValueError('ld_signature - Failed to retrieve profile for %s', signature.get("creator"))
+        raise ValueError(f'ld_signature - Failed to retrieve profile for {signature.get("creator")}')
     pkey = import_key(profile.public_key)
     verifier = pkcs1_15.new(pkey)
 

@@ -273,7 +273,7 @@ class Object(BaseEntity, metaclass=JsonLDAnnotation):
     cc = fields.List(as2.cc, cls_or_instance=IRI(as2.cc), default=[])
     media_type = fields.String(as2.mediaType)
     source = CompactedDict(as2.source)
-    must_be_signed = True
+    must_be_signed = False
     activity = None
     url = MixedField(as2.url, nested='LinkSchema', many=True)
 
@@ -392,24 +392,25 @@ class Object(BaseEntity, metaclass=JsonLDAnnotation):
         # if it was sent, not retrieved.
         if not self._source_object or not self._sender:
             return
+
         activity_actor = self.activity.actor_id if isinstance(self.activity, Activity) else None
         if not activity_actor:
             activity_actor = self.id if isinstance(self, Person) else self.actor_id
             
-        # Always verify inbound LD signature
+        if self._sender == activity_actor:
+            return
+        
+        # Only verify inbound LD signature if the payload appears to be relayed
         try:
             signer = await verify_ld_signature(self._source_object)
-        except ValueError as exc:
-            raise InvalidSignature(exc)
+        except (TypeError,ValueError) as exc:
+            raise InvalidSignature from exc
         if signer:
             if signer != activity_actor:
-                raise InvalidSignature("signer %s doesn't match actor %s!", signer, activity_actor)
+                raise InvalidSignature(f"signer {signer} doesn't match actor {activity_actor}!")
         else:
-            if self._sender == activity_actor:
-                return
-            else:
-                # Relayed payload
-                raise InvalidSignature('missing LD signature for %s, a relayed payload', self.id)
+            # Unsigned relayed payload
+            raise InvalidSignature(f'missing LD signature for {self.id}, a relayed payload')
 
     def to_string(self):
         # noinspection PyUnresolvedReferences
