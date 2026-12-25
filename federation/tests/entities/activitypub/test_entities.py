@@ -1,13 +1,20 @@
 import commonmark
 import pytest
 from unittest.mock import patch, AsyncMock
+from datetime import datetime
 from pprint import pprint
+from types import SimpleNamespace
 
 # noinspection PyPackageRequirements
+from Crypto.PublicKey import RSA
 from Crypto.PublicKey.RSA import RsaKey
 
 from federation.entities.activitypub.models import context_manager
+import federation.entities.activitypub.models as models
+from federation.entities.activitypub.ldsigning import verify_ld_signature
+from federation.entities.activitypub.mappers import get_outbound_entity
 from federation.entities.activitypub.models import Accept, Image
+from federation.entities.base import Retraction
 from federation.protocols.enums import ProtocolType
 from federation.tests.fixtures.keys import PUBKEY
 from federation.types import UserType
@@ -462,3 +469,96 @@ class TestEntitiesPreSend:
         assert image.url == "https://jasonrobinson.me/media/uploads/2019/07/16/daa24d89-cedf-4fc7-bad8-74a902541479.jpg"
         assert image.name == "foobar barfoo"
         assert image.inline
+
+
+class TestEntitiesSignAS2:
+    """
+    Models or bases define a `must_be_signed`. This test class ensures we notice if the expectation of
+    what is signed and what is not signed changes. Thus, this class defines the signed models explicitly.
+    """
+    KEY = RSA.generate(2048)
+    SENDER = SimpleNamespace(id="http://127.0.0.1:8000/profile/123456/", private_key=KEY.export_key().decode())
+    SIGNED_MODELS = {
+        models.Note, models.Post, models.Comment, models.Page, models.Article, models.Video,
+        models.Tombstone, models.Delete, models.Update,
+    }
+
+    @pytest.mark.parametrize("name", sorted(
+        name for name in models.MODEL_NAMES.values()
+        if isinstance(getattr(models, name), type) and issubclass(getattr(models, name), models.Object)
+    ))
+    def test_must_be_signed__per_model(self, name):
+        cls = getattr(models, name)
+        assert cls.must_be_signed is (cls in self.SIGNED_MODELS)
+
+    async def sign(self, entity):
+        result = entity.sign_as2(sender=self.SENDER)
+        assert result is entity.outbound_doc
+        return result
+
+    async def assert_signed(self, result, expected_type):
+        assert result["type"] == expected_type
+        assert result["signature"]["type"] == "RsaSignature2017"
+        assert result["signature"]["creator"] == f"{self.SENDER.id}#main-key"
+        with patch("federation.entities.activitypub.ldsigning.get_profile", new_callable=AsyncMock,
+                   return_value=SimpleNamespace(id=self.SENDER.id,
+                                                public_key=self.KEY.publickey().export_key().decode())):
+            assert await verify_ld_signature(result) == self.SENDER.id
+
+    def assert_not_signed(self, result, expected_type):
+        assert result["type"] == expected_type
+        assert "signature" not in result
+
+    async def test_post__signed(self, activitypubpost):
+        activitypubpost.rendered_content = commonmark.commonmark(activitypubpost.raw_content).strip()
+        await activitypubpost.pre_send()
+        await self.assert_signed(await self.sign(activitypubpost), "Create")
+
+    async def test_post__edited__signed(self, activitypubpost):
+        activitypubpost.rendered_content = commonmark.commonmark(activitypubpost.raw_content).strip()
+        activitypubpost.times = {"created": activitypubpost.created_at, "edited": True,
+                                 "modified": activitypubpost.created_at}
+        await activitypubpost.pre_send()
+        await self.assert_signed(await self.sign(activitypubpost), "Update")
+
+    async def test_comment__signed(self, activitypubcomment):
+        await activitypubcomment.pre_send()
+        await self.assert_signed(await self.sign(activitypubcomment), "Create")
+
+    @patch.object(Image, 'get_media_type', return_value="image/jpeg")
+    async def test_profile__signed(self, mock_get, activitypubprofile):
+        await activitypubprofile.icon.validate()
+        activitypubprofile.times = {"created": datetime(2026, 12, 24), "updated": datetime(2026, 12, 25), "edited": True}
+        await self.assert_signed(await self.sign(activitypubprofile), "Update")
+
+    async def test_retraction__post__signed(self, activitypubretraction):
+        await self.assert_signed(await self.sign(activitypubretraction), "Delete")
+
+    async def test_retraction__profile__signed(self):
+        retraction = Retraction(
+            target_id="http://127.0.0.1:8000/profile/123456/",
+            activity_id="http://127.0.0.1:8000/profile/123456/#delete",
+            actor_id="http://127.0.0.1:8000/profile/123456/",
+            entity_type="Profile",
+        )
+        entity = await get_outbound_entity(retraction, None)
+        await self.assert_signed(await self.sign(entity), "Delete")
+
+    async def test_retraction__share__not_signed(self, activitypubretraction_announce):
+        self.assert_not_signed(await self.sign(activitypubretraction_announce), "Undo")
+
+    async def test_share__not_signed(self, activitypubannounce):
+        self.assert_not_signed(await self.sign(activitypubannounce), "Announce")
+
+    async def test_follow__not_signed(self, activitypubfollow):
+        self.assert_not_signed(await self.sign(activitypubfollow), "Follow")
+
+    async def test_undo_follow__not_signed(self, activitypubundofollow):
+        self.assert_not_signed(await self.sign(activitypubundofollow), "Undo")
+
+    async def test_accept__not_signed(self, activitypubaccept):
+        self.assert_not_signed(await self.sign(activitypubaccept), "Accept")
+
+    async def test_no_sender__not_signed(self, activitypubretraction):
+        result = activitypubretraction.sign_as2(sender=None)
+        self.assert_not_signed(result, "Delete")

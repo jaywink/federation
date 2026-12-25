@@ -876,6 +876,7 @@ class Note(Object, RawContentMixin):
     _cached_raw_content = ''
     _cached_children = []
     _soup = None
+    must_be_signed = True
 
     def __init__(self, *args, **kwargs):
         self.tag_objects = [] # mutable objects...
@@ -1142,6 +1143,7 @@ class Video(Document, base.Video):
     id = fields.Id()
     actor_id = MixedField(as2.attributedTo, nested=['PersonSchema', 'GroupSchema'], many=True)
     views = fields.Integer(pt.views)
+    must_be_signed = True
     inlineMedia = fields.Boolean(pyfed.inlineMedia, default=False,
                             metadata={'ctx':[{'pyfed':str(pyfed),'inlineMedia':'pyfed:inlineMedia'}]})
 
@@ -1352,6 +1354,7 @@ class Retraction(Announce, base.Retraction):
 
 class Tombstone(Object, base.Retraction):
     target_id = fields.Id()
+    must_be_signed = True
 
     def to_as2(self):
         if not isinstance(self.activity, type): return None
@@ -1421,6 +1424,7 @@ class Accept(Create, base.Accept):
 
 
 class Delete(Create, base.Retraction):
+    must_be_signed = True
 
     def to_base(self):
         self.entity_type = 'Unsupported'
@@ -1434,6 +1438,7 @@ class Delete(Create, base.Retraction):
 
 
 class Update(Create):
+    must_be_signed = True
     
     class Meta:
         rdf_type = as2.Update
