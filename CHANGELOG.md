@@ -2,11 +2,11 @@
 
 ## [unreleased]
 
-## Added
+### Added
 
 * Set/check the LD signature `expires` property.
 
-## Changed
+### Changed
 
 * `activitypub.ldsigning.verify_ld_signature` now throws an exception on any error instead of
   returning `None`. It returns `None` only for a missing signature.
