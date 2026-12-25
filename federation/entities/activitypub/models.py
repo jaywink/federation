@@ -404,7 +404,7 @@ class Object(BaseEntity, metaclass=JsonLDAnnotation):
         try:
             signer = await verify_ld_signature(self._source_object)
         except (TypeError,ValueError) as exc:
-            raise InvalidSignature from exc
+            raise InvalidSignature(str(exc)) from exc
         if signer:
             if signer != activity_actor:
                 raise InvalidSignature(f"signer {signer} doesn't match actor {activity_actor}!")
