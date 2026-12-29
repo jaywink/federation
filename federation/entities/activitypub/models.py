@@ -392,22 +392,25 @@ class Object(BaseEntity, metaclass=JsonLDAnnotation):
         # if it was sent, not retrieved.
         if not self._source_object or not self._sender:
             return
+
         activity_actor = self.activity.actor_id if isinstance(self.activity, Activity) else None
         if not activity_actor:
             activity_actor = self.id if isinstance(self, Person) else self.actor_id
             
-        # Always verify inbound LD signature, for monitoring purposes
-        actor = await verify_ld_signature(self._source_object)
-        if not self._sender:
+        if self._sender == activity_actor:
             return
-        if self.must_be_signed and not actor:
-            raise InvalidSignature("an LD signature is required but is missing or invalid")
-        if actor and actor != activity_actor:
-            raise InvalidSignature("signer doesn't match actor!")
-        if self.must_be_signed and self._sender != activity_actor:
-            # Relayed payload
-            if not actor:
-                raise InvalidSignature('no or invalid signature for %s, a relayed payload', self.id)
+        
+        # Only verify inbound LD signature if the payload appears to be relayed
+        try:
+            signer = await verify_ld_signature(self._source_object)
+        except (TypeError,ValueError) as exc:
+            raise InvalidSignature(str(exc)) from exc
+        if signer:
+            if signer != activity_actor:
+                raise InvalidSignature(f"signer {signer} doesn't match actor {activity_actor}!")
+        else:
+            # Unsigned relayed payload
+            raise InvalidSignature(f'missing LD signature for {self.id}, a relayed payload')
 
     def to_string(self):
         # noinspection PyUnresolvedReferences
@@ -1139,8 +1142,8 @@ class Page(Note):
 class Video(Document, base.Video):
     id = fields.Id()
     actor_id = MixedField(as2.attributedTo, nested=['PersonSchema', 'GroupSchema'], many=True)
-    must_be_signed = True
     views = fields.Integer(pt.views)
+    must_be_signed = True
     inlineMedia = fields.Boolean(pyfed.inlineMedia, default=False,
                             metadata={'ctx':[{'pyfed':str(pyfed),'inlineMedia':'pyfed:inlineMedia'}]})
 
@@ -1561,16 +1564,10 @@ async def element_to_objects(element: Union[Dict, Object], sender: str = "") -> 
     # json-ld handling with calamus
     # Skips unimplemented payloads
     entity = model_to_objects(element) if not isinstance(element, Object) else element
-    if entity and hasattr(entity, 'to_base'):
-        entity = entity.to_base()
     if entity:
+        if hasattr(entity, 'to_base'):
+            entity = entity.to_base()
         entity._sender = sender
-        # All relayed payloads must be LD signed
-        if sender and any([
-            entity.activity and entity.activity.actor_id != sender,
-            isinstance(entity, Person) and entity.id != sender
-        ]):
-            entity.must_be_signed = True
     if isinstance(entity, (
         base.Post, base.Comment, base.Profile, base.Share, base.Follow,
         base.Retraction, base.Accept,)
@@ -1582,7 +1579,7 @@ async def element_to_objects(element: Union[Dict, Object], sender: str = "") -> 
             return []
         except InvalidSignature as exc:
             if isinstance(entity, base.Retraction):
-                logger.warning('Relayed retraction on %s, ignoring', entity.target_id)
+                logger.warning('%s for a retraction, ignoring', exc)
                 return []
             logger.info('%s, fetching from remote', exc)
             entity = await retrieve_and_parse_document(entity.id)

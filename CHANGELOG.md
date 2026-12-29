@@ -4,7 +4,27 @@
 
 ### Added
 
-* Ensure inbound activitypub payloads are LD signed by their activity actor.
+* Set/check the LD signature `expires` property.
+
+### Changed
+
+* `activitypub.ldsigning.verify_ld_signature` now throws an exception on any error instead of
+  returning `None`. It returns `None` only for a missing signature.
+* Refactor the `activitypub.models._validate_signatures` method logic as follows:
+  * LD signatures are only checked for relayed payloads, i.e if the HTTP signer does not
+    match the activity actor.
+  * An invalid LD signature always triggers a remote fetch.
+  * A valid LD signature triggers a remote fetch if the signer is not equal to the activity actor.
+  * A missing LD signature triggers a remote fetch if the HTTP signature signer (the sender)
+    doesn't match the activity actor.
+* Make the `must_be_signed` property only apply to outbound payloads.
+* Make a few log messages more informative.
+
+## [0.29.0] - 2026-12-14
+
+This release contains security fixes. We recommend any consumers of this library
+to update immediately. A big thanks to ozgun kultekin, wakefield (wakefield.co),
+for reporting the issues to us responsibly.
 
 ### Changed
 
@@ -23,6 +43,8 @@
 
 * Properly set timeouts for all outbound requests, to avoid servers that never reply hanging
   an asyncio thread forever.
+
+* Ensure inbound activitypub payloads are LD signed by their activity actor.
 
 * Because of the new LD signature requirements outlined above, do not validate LD signatures on
   static activitypub payload fixtures used in `federation.tests.entities.test_mappers`.
