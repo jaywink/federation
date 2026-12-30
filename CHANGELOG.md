@@ -2,9 +2,15 @@
 
 ## [unreleased]
 
+### Security
+
 This release contains security fixes. We recommend any consumers of this library
 to update immediately. A big thanks to ozgun kultekin, wakefield (wakefield.co),
 for reporting the issues to us responsibly.
+
+### Breaking changes
+
+* Python 3.12 is now the minimum version. Add support for Python 3.13.
 
 ### Added
 
@@ -12,6 +18,7 @@ for reporting the issues to us responsibly.
 
 ### Changed
 
+* CI: Run tests on both Python 3.12 and 3.13.
 * `activitypub.ldsigning.verify_ld_signature` now throws an exception on any error instead of
   returning `None`. It returns `None` only for a missing signature.
 * Refactor the `activitypub.models._validate_signatures` method logic as follows:
@@ -24,7 +31,14 @@ for reporting the issues to us responsibly.
 * Make the `must_be_signed` property only apply to outbound payloads.
 * Make a few log messages more informative.
 
+### Fixed
+
+* Fix missing `await` on the `fetch_mastodon_document` and `fetch_matrix_document` fetchers.
+* Make `fetch_misskey_document` async.
+
 ## [0.29.0] - 2026-12-14
+
+### Security
 
 This release contains security fixes. We recommend any consumers of this library
 to update immediately. A big thanks to ozgun kultekin, wakefield (wakefield.co),
