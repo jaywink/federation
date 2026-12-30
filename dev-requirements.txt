@@ -6,12 +6,9 @@
 # Tests
 pytest
 factory_boy
-codecov
-coverage
 pytest-blockage
 pytest-cov
 pytest-warnings
-tox
 
 # Docs
 sphinx

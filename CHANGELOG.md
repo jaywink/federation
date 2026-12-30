@@ -1,6 +1,23 @@
 # Changelog
 
+## [unreleased]
+
+### Breaking changes
+
+* Python 3.12 is now the minimum version. Add support for Python 3.13.
+
+### Changed
+
+* CI: Run tests on both Python 3.12 and 3.13.
+
+### Fixed
+
+* Fix missing `await` on the `fetch_mastodon_document` and `fetch_matrix_document` fetchers.
+* Make `fetch_misskey_document` async.
+
 ## [0.29.0] - 2026-12-14
+
+### Security
 
 This release contains security fixes. We recommend any consumers of this library
 to update immediately. A big thanks to ozgun kultekin, wakefield (wakefield.co),
