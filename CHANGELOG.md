@@ -2,6 +2,10 @@
 
 ## [unreleased]
 
+This release contains security fixes. We recommend any consumers of this library
+to update immediately. A big thanks to ozgun kultekin, wakefield (wakefield.co),
+for reporting the issues to us responsibly.
+
 ### Added
 
 * Set/check the LD signature `expires` property.
